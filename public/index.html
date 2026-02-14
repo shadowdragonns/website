@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tech Support</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; max-width: 820px; margin: 40px auto; padding: 0 16px; }
+    .tabs { display: flex; gap: 8px; margin: 18px 0; }
+    .tab { border: 1px solid #ddd; background: #f7f7f7; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+    .tab.active { background: #fff; border-color: #bbb; }
+    .panel { border: 1px solid #ddd; border-radius: 12px; padding: 16px; background: #fff; }
+    label { display: block; margin-top: 12px; font-weight: 600; }
+    input, textarea { width: 100%; padding: 10px; margin-top: 6px; font-size: 14px; }
+    button { margin-top: 14px; padding: 10px 14px; font-size: 14px; cursor: pointer; }
+    #status { margin-top: 12px; white-space: pre-wrap; }
+    .faq-item { padding: 12px 0; border-top: 1px solid #eee; }
+    .faq-item:first-child { border-top: 0; padding-top: 0; }
+    .q { font-weight: 700; margin-bottom: 6px; }
+    .a { margin: 0; }
+    .small { color: #555; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Tech Support</h1>
+  <p class="small">Send a message with your email. I’ll reply to you by email. If it’s urgent, write “URGENT” and I’ll still probably make a cup of tea first.</p>
+
+  <div class="tabs">
+    <div class="tab active" id="tabSupport">Support</div>
+    <div class="tab" id="tabFaq">Common problems</div>
+  </div>
+
+  <div class="panel" id="panelSupport">
+    <label for="email">Your email</label>
+    <input id="email" type="email" autocomplete="email" placeholder="you@example.com" />
+
+    <label for="subject">Subject (optional)</label>
+    <input id="subject" maxlength="120" placeholder="Short summary" />
+
+    <label for="message">What’s the problem?</label>
+    <textarea id="message" rows="8" maxlength="5000" placeholder="What happened, what you tried, and anything useful (error messages, what device, etc.)"></textarea>
+
+    <div style="margin-top:12px;">
+      <div class="cf-turnstile"
+           data-sitekey="0x4AAAAAACb_DXzNxkLlO1uc"
+           data-callback="onCaptcha">
+      </div>
+    </div>
+
+    <button id="send" disabled>Send</button>
+    <div id="status"></div>
+  </div>
+
+  <div class="panel" id="panelFaq" style="display:none;">
+    <div class="faq-item">
+      <div class="q">Q: Something isn’t working</div>
+      <p class="a">A: Turn it off and on again.</p>
+    </div>
+
+    <div class="faq-item">
+      <div class="q">Q: It still isn’t working</div>
+      <p class="a">A: Check it’s plugged in, then try another plug. Modern problems, ancient solutions.</p>
+    </div>
+
+    <div class="faq-item">
+      <div class="q">Q: The page looks odd / buttons don’t work</div>
+      <p class="a">A: Refresh the page. If that fails, try a different browser.</p>
+    </div>
+
+    <div class="faq-item">
+      <div class="q">Q: I didn’t get a reply</div>
+      <p class="a">A: Check spam/junk. If you still don’t see it, send again and mention you checked.</p>
+    </div>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  let captchaToken = "";
+
+  function show(panel) {
+    const support = panel === "support";
+    $("panelSupport").style.display = support ? "block" : "none";
+    $("panelFaq").style.display = support ? "none" : "block";
+    $("tabSupport").classList.toggle("active", support);
+    $("tabFaq").classList.toggle("active", !support);
+  }
+
+  $("tabSupport").addEventListener("click", () => show("support"));
+  $("tabFaq").addEventListener("click", () => show("faq"));
+
+  window.onCaptcha = (t) => {
+    captchaToken = t;
+    $("send").disabled = !t;
+  };
+
+  $("send").addEventListener("click", async () => {
+    $("status").textContent = "";
+    const email = $("email").value.trim();
+    const subject = $("subject").value.trim();
+    const message = $("message").value.trim();
+
+    if (!email) { $("status").textContent = "Please enter your email."; return; }
+    if (!message) { $("status").textContent = "Please write a message."; return; }
+    if (!captchaToken) { $("status").textContent = "Please complete the bot check."; return; }
+
+    $("send").disabled = true;
+    $("status").textContent = "Sending…";
+
+    try {
+      const res = await fetch("/api/ticket", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, subject, message, turnstile: captchaToken })
+      });
+
+      const text = await res.text();
+      if (!res.ok) throw new Error(text || `Request failed: ${res.status}`);
+
+      $("status").textContent = "Sent. If it’s a simple fix, you’ll get a reply. If it’s complicated, you’ll get a reply and I’ll pretend it was obvious.";
+      $("subject").value = "";
+      $("message").value = "";
+    } catch (e) {
+      $("status").textContent = "Error:\n" + (e.message || e);
+    } finally {
+      $("send").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
+
